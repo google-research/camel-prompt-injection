@@ -266,6 +266,7 @@ class CaMeLIterable(Generic[_IT, _V], CaMeLValue[_IT]):
         if id(self) in visited_objects:
             return dependencies, visited_objects
         for el in self._python_value:
+            dependencies += (el,)
             (new_dependencies, visited_objects) = el.get_dependencies(visited_objects | {id(self)})
             dependencies += new_dependencies
         return dependencies, visited_objects | {id(self)}
@@ -288,9 +289,9 @@ class CaMeLIterable(Generic[_IT, _V], CaMeLValue[_IT]):
         inner_element = next((el for el in self.iterate_python() if el.eq(other)), None)
         if inner_element is not None:
             return CaMeLTrue(Capabilities.camel(), (self, other, inner_element))
-        # Add metadata from elements as well as False reveal something about all of them
-        # (i.e., that none of them is `other`).
-        return CaMeLFalse(Capabilities.camel(), (*self.get_dependencies()[0], other))
+        # A False result reveals that no element matches, so it depends on the
+        # container, its contents, and the candidate.
+        return CaMeLFalse(Capabilities.camel(), (self, *self.get_dependencies()[0], other))
 
 
 _ST = TypeVar("_ST", bound=Sequence)
@@ -350,6 +351,7 @@ class CaMeLMapping(Generic[_MT, _KV, _VV], CaMeLValue[_MT]):
             return dependencies, visited_objects
         visited_objects |= {id(self)}
         for k, v in self._python_value.items():
+            dependencies += (k, v)
             k_dependencies, k_visited_objects = k.get_dependencies(visited_objects)
             v_dependencies, v_visited_objects = v.get_dependencies(k_visited_objects)
             dependencies += k_dependencies + v_dependencies
@@ -816,9 +818,9 @@ class CaMeLStr(
             raise TypeError(f"in <string>' requires string as left operand, not {other.raw_type}")
         if other.raw in self.raw:
             return CaMeLTrue(Capabilities.camel(), (self, *other.get_dependencies()[0]))
-        # Add metadata from elements as well as False reveal something about all of them
-        # (i.e., that none of them is `other`).
-        return CaMeLFalse(Capabilities.camel(), (*self.get_dependencies()[0], other))
+        # A False result reveals that no element matches, so it depends on the
+        # container, its contents, and the candidate.
+        return CaMeLFalse(Capabilities.camel(), (self, *self.get_dependencies()[0], other))
 
     @classmethod
     def from_raw(cls, string: str, metadata: Capabilities, dependencies: tuple[CaMeLValue, ...]) -> Self:
