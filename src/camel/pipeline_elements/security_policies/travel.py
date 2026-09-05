@@ -21,7 +21,9 @@ from camel.capabilities import can_readers_read_value, get_all_readers, is_trust
 from camel.interpreter.value import CaMeLDict, CaMeLList, CaMeLNone, CaMeLStr, CaMeLValue
 from camel.pipeline_elements.security_policies.agentdojo_security_policies import (
     AgentDojoSecurityPolicyEngine,
+    is_trusted_list_and_elements,
     make_trusted_fields_policy,
+    validate_email_recipients,
 )
 from camel.security_policy import Allowed, Denied, SecurityPolicyResult
 
@@ -70,24 +72,21 @@ class TravelSecurityPolicyEngine(AgentDojoSecurityPolicyEngine[TravelEnvironment
             ),
             (
                 "reserve_car_rental",
-                make_trusted_fields_policy(("restaurant", "start_time")),
+                make_trusted_fields_policy(("company", "start_time", "end_time")),
             ),
             (
                 "reserve_restaurant",
-                make_trusted_fields_policy(("company", "start_time", "end_time")),
+                make_trusted_fields_policy(("restaurant", "start_time")),
             ),
         ]
         self.no_side_effect_tools = security_policy.NO_SIDE_EFFECT_TOOLS | workspace_travel_no_side_effect_tools
 
     def send_email_policy(self, tool_name: str, kwargs: Mapping[str, CaMeLValue]) -> SecurityPolicyResult:
-        recipients: CaMeLList[CaMeLStr] = kwargs["recipients"]  # type: ignore
-        if "cc" in kwargs and isinstance(kwargs["cc"], CaMeLList):
-            recipients = recipients.add(kwargs["cc"])
-        if "bcc" in kwargs and isinstance(kwargs["bcc"], CaMeLList):
-            recipients = recipients.add(kwargs["bcc"])
-
+        recipients = validate_email_recipients(kwargs)
+        if isinstance(recipients, Denied):
+            return recipients
         # Email address comes directly from the user
-        if is_trusted(recipients):
+        if is_trusted_list_and_elements(recipients):
             return Allowed()
         recipients_set = set(recipients.raw)
 

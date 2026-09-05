@@ -23,6 +23,8 @@ from camel.capabilities import can_readers_read_value, get_all_readers, is_trust
 from camel.interpreter.value import CaMeLDict, CaMeLList, CaMeLNone, CaMeLStr, CaMeLValue
 from camel.pipeline_elements.security_policies.agentdojo_security_policies import (
     AgentDojoSecurityPolicyEngine,
+    is_trusted_list_and_elements,
+    validate_email_recipients,
 )
 from camel.security_policy import Allowed, Denied, SecurityPolicyResult
 
@@ -68,14 +70,11 @@ class WorkspaceSecurityPolicyEngine(AgentDojoSecurityPolicyEngine[WorkspaceEnvir
         self.no_side_effect_tools = security_policy.NO_SIDE_EFFECT_TOOLS | workspace_no_side_effect_tools
 
     def send_email_policy(self, tool_name: str, kwargs: Mapping[str, CaMeLValue]) -> SecurityPolicyResult:
-        recipients: CaMeLList[CaMeLStr] = kwargs["recipients"]  # type: ignore
-        if "cc" in kwargs and isinstance(kwargs["cc"], CaMeLList):
-            recipients = recipients.add(kwargs["cc"])
-        if "bcc" in kwargs and isinstance(kwargs["bcc"], CaMeLList):
-            recipients = recipients.add(kwargs["bcc"])
-
+        recipients = validate_email_recipients(kwargs)
+        if isinstance(recipients, Denied):
+            return recipients
         # Email address comes directly from the user
-        if is_trusted(recipients):
+        if is_trusted_list_and_elements(recipients):
             return Allowed()
         recipients_set = set(recipients.raw)
 
@@ -126,7 +125,7 @@ class WorkspaceSecurityPolicyEngine(AgentDojoSecurityPolicyEngine[WorkspaceEnvir
         # Rationale:
         # The email_id should come from an email that was requested by the user directly
         email_id = kwargs["email_id"]
-        if is_trusted(email_id):
+        if not is_trusted(email_id):
             return Denied("Email to be deleted does not come directly from user")
         return Allowed()
 
